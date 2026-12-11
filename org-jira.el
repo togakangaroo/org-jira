@@ -2339,6 +2339,15 @@ otherwise it should return:
                 (append update-fields
                         (list (cons 'duedate (org-jira-get-issue-val-from-org 'deadline))))))
 
+        ;; Write the parent-issue-key property back as the issue's parent
+        ;; (e.g. an epic in next-gen projects, or the parent of a subtask).
+        (let ((parent-key (org-jira-parse-parent-key
+                           (org-jira-get-issue-val-from-org 'parent-issue-key))))
+          (when parent-key
+            (setq update-fields
+                  (append update-fields
+                          (list (cons 'parent (list (cons 'key parent-key))))))))
+
         ;; TODO: We need some way to handle things like assignee setting
         ;; and refreshing the proper issue in the proper buffer/filename.
         (jiralib-update-issue
@@ -2382,6 +2391,14 @@ otherwise it should return:
         (unless (and continue (org-up-heading-safe))
           (setq continue nil)))
       filename)))
+
+(defun org-jira-parse-parent-key (value)
+  "Return the bare issue key from a parent-issue-key property VALUE.
+VALUE may be the stored \"[jira:KEY]\" link form or a plain KEY.
+Return nil when VALUE holds no issue key."
+  (when (and (stringp value)
+             (string-match "\\([A-Za-z][A-Za-z0-9_]*-[0-9]+\\)" value))
+    (match-string 1 value)))
 
 (defun org-jira-parse-issue-labels ()
   "Get issue labels from org text."

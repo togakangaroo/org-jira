@@ -223,6 +223,13 @@ CLOCK:")))
   (should (string= "food and clean" (org-jira-strip-priority-tags "  [#C] [#D] food and clean ")))
   )
 
+(ert-deftest org-jira-t-parse-parent-key ()
+  (should (string= "EPIC-12" (org-jira-parse-parent-key "[jira:EPIC-12]")))
+  (should (string= "EPIC-12" (org-jira-parse-parent-key "EPIC-12")))
+  (should (null (org-jira-parse-parent-key "")))
+  (should (null (org-jira-parse-parent-key nil)))
+  )
+
 
 (provide 'org-jira-t)
 ;;; org-jira-t.el ends here
