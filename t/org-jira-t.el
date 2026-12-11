@@ -223,6 +223,22 @@ CLOCK:")))
   (should (string= "food and clean" (org-jira-strip-priority-tags "  [#C] [#D] food and clean ")))
   )
 
+(ert-deftest org-jira-t-epic-key-at-point ()
+  (with-temp-buffer
+    (org-mode)
+    (insert "* PROJ\n"
+            "** TODO Big initiative\n"
+            ":PROPERTIES:\n:ID: PROJ-1\n:type: Epic\n:END:\n"
+            "some notes\n"
+            "** TODO Story\n"
+            ":PROPERTIES:\n:ID: PROJ-2\n:type: Story\n:END:\n")
+    (goto-char (point-min))
+    (search-forward "some notes")
+    (should (string= "PROJ-1" (org-jira-epic-key-at-point)))
+    (goto-char (point-min))
+    (search-forward "Story")
+    (should (null (org-jira-epic-key-at-point)))))
+
 (ert-deftest org-jira-t-parse-parent-key ()
   (should (string= "EPIC-12" (org-jira-parse-parent-key "[jira:EPIC-12]")))
   (should (string= "EPIC-12" (org-jira-parse-parent-key "EPIC-12")))

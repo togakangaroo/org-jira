@@ -1893,7 +1893,7 @@ that should be bound to an issue."
          (labels (org-jira-read-labels))
          (ticket-fields
           `((project (key . ,project))
-            (parent (key . ,parent-id))
+            ,@(when parent-id `((parent (key . ,parent-id))))
             (issuetype (id . ,(car (rassoc type
                                            (if (and (boundp 'parent-id) parent-id)
                                                (jiralib-get-subtask-types)
@@ -1912,21 +1912,43 @@ that should be bound to an issue."
          (ticket-struct `((fields . ,filtered-fields))))
     ticket-struct))
 
+(defun org-jira-epic-key-at-point ()
+  "Return the key of the epic whose issue heading contains point, or nil."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (unless (looking-at "^\\*\\* ")
+        (search-backward-regexp "^\\*\\* " nil t))
+      (let ((type (org-entry-get (point) "type" nil))
+            (id (org-entry-get (point) "ID" nil)))
+        (when (and type id
+                   (string-equal-ignore-case type "Epic"))
+          id)))))
+
+(defun org-jira-read-parent-epic ()
+  "Ask whether to link a new issue to the epic at point.
+Return the epic's key when the user answers yes, otherwise nil."
+  (let ((epic (org-jira-epic-key-at-point)))
+    (when (and epic (y-or-n-p (format "Link to epic %s? " epic)))
+      epic)))
+
 ;;;###autoload
-(defun org-jira-create-issue (project type summary description)
-  "Create an issue in PROJECT, of type TYPE, with given SUMMARY and DESCRIPTION."
+(defun org-jira-create-issue (project type summary description &optional parent-id)
+  "Create an issue in PROJECT, of type TYPE, with given SUMMARY and DESCRIPTION.
+PARENT-ID, if non-nil, is the key of an epic to link the new issue to.
+Interactively, when point is inside an epic, you are asked whether to link to it."
   (interactive
    (let* ((project (org-jira-read-project))
           (type (org-jira-read-issue-type project))
+          (parent (org-jira-read-parent-epic))
           (summary (read-string "Summary: "))
           (description (read-string "Description: ")))
-     (list project type summary description)))
+     (list project type summary description parent)))
   (if (or (equal project "")
           (equal type "")
           (equal summary ""))
       (error "Must provide all information!"))
-  (let* ((parent-id nil)
-         (ticket-struct (org-jira-get-issue-struct project type summary description)))
+  (let ((ticket-struct (org-jira-get-issue-struct project type summary description parent-id)))
     (org-jira-get-issues (list (jiralib-create-issue ticket-struct)))))
 
 ;;;###autoload
