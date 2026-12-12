@@ -239,6 +239,62 @@ CLOCK:")))
     (search-forward "Story")
     (should (null (org-jira-epic-key-at-point)))))
 
+(defvar org-jira-t--link-issue
+  '((fields . ((issuelinks
+                . (((id . "1")
+                    (type . ((name . "Blocks") (inward . "is blocked by") (outward . "blocks")))
+                    (inwardIssue . ((key . "PROJ-9"))))
+                   ((id . "2")
+                    (type . ((name . "Relates") (inward . "relates to") (outward . "relates to")))
+                    (outwardIssue . ((key . "PROJ-7"))))
+                   ((id . "3")
+                    (type . ((name . "Blocks") (inward . "is blocked by") (outward . "blocks")))
+                    (outwardIssue . ((key . "PROJ-5")))))))))
+  "Minimal issue JSON: a link where we are blocked by PROJ-9, a Relates link to
+PROJ-7, and a link where we block PROJ-5 (which must be ignored).")
+
+(ert-deftest org-jira-t-sdk-link-entries ()
+  (should (equal '((blocked-by "PROJ-9" "1") (related-to "PROJ-7" "2"))
+                 (org-jira-sdk-link-entries org-jira-t--link-issue)))
+  (should (string= "PROJ-9" (org-jira-sdk-link-key-string org-jira-t--link-issue 'blocked-by)))
+  (should (string= "PROJ-7" (org-jira-sdk-link-key-string org-jira-t--link-issue 'related-to)))
+  (should (null (org-jira-sdk-link-key-string '((fields . ((issuelinks . nil)))) 'blocked-by))))
+
+(ert-deftest org-jira-t-sdk-link-entries-vector-json ()
+  ;; The real JSON parser yields vectors for arrays; links must still be read.
+  (let ((issue (copy-tree org-jira-t--link-issue)))
+    (setcdr (assq 'issuelinks (cdr (assq 'fields issue)))
+            (vconcat (cdr (assq 'issuelinks (cdr (assq 'fields issue))))))
+    (should (equal '((blocked-by "PROJ-9" "1") (related-to "PROJ-7" "2"))
+                   (org-jira-sdk-link-entries issue)))))
+
+(ert-deftest org-jira-t-parse-key-list ()
+  (should (equal '("PROJ-1" "PROJ-22") (org-jira-parse-key-list "proj-1, PROJ-22 ,")))
+  (should (null (org-jira-parse-key-list "")))
+  (should (null (org-jira-parse-key-list nil))))
+
+(ert-deftest org-jira-t-sync-link-kind ()
+  (let (created deleted)
+    (cl-letf (((symbol-function 'jiralib-create-issue-link)
+               (lambda (type inward outward) (push (list type inward outward) created)))
+              ((symbol-function 'jiralib-delete-issue-link)
+               (lambda (id) (push id deleted))))
+      ;; Heading wants PROJ-9 and PROJ-4 blocking us; remote has PROJ-9 (link 1) only.
+      (org-jira--sync-link-kind '((blocked-by "PROJ-9" "1")) 'blocked-by
+                                '("PROJ-9" "PROJ-4") "PROJ-1" "Blocks")
+      (should (equal '(("Blocks" "PROJ-4" "PROJ-1")) created))
+      (should (null deleted))
+      ;; Heading wants nothing; remote link 1 must go.
+      (setq created nil)
+      (org-jira--sync-link-kind '((blocked-by "PROJ-9" "1")) 'blocked-by nil "PROJ-1" "Blocks")
+      (should (equal '("1") deleted))
+      (should (null created))
+      ;; Absent property: touch nothing.
+      (setq deleted nil)
+      (org-jira--sync-link-kind '((blocked-by "PROJ-9" "1")) 'blocked-by 'absent "PROJ-1" "Blocks")
+      (should (null deleted))
+      (should (null created)))))
+
 (ert-deftest org-jira-t-parse-parent-key ()
   (should (string= "EPIC-12" (org-jira-parse-parent-key "[jira:EPIC-12]")))
   (should (string= "EPIC-12" (org-jira-parse-parent-key "EPIC-12")))

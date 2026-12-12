@@ -107,6 +107,8 @@ Traverse down the keys of KEY-CHAIN."
    (issue-id-int :type string :initarg :issue-id-int :documentation "The internal Jira ID, such as 12345.")
    (filename :type (or null string) :initarg :filename :documentation "The filename to write issue to.")
    (parent-key :type (or null string) :initarg :parent-key :documentation "The parent issue key if there is one")
+   (blocked-by :type (or null string) :initarg :blocked-by :documentation "Comma-separated keys of issues blocking this one.")
+   (related-to :type (or null string) :initarg :related-to :documentation "Comma-separated keys of related issues.")
    (priority :type (or null string) :initarg :priority)
    (proj-key :type string :initarg :proj-key)
    (reporter :type (or null string) :initarg :reporter)
@@ -148,6 +150,31 @@ Traverse down the keys of KEY-CHAIN."
   (with-slots (id proj-key hydrate-fn) rec
     (funcall hydrate-fn proj-key id callback)))
 
+(defun org-jira-sdk-link-entries (issue-data)
+  "Return (KIND OTHER-KEY LINK-ID) for each link of ISSUE-DATA that we sync.
+KIND is `blocked-by' for a \"Blocks\" link where this issue is the blocked
+one, or `related-to' for a \"Relates\" link.  Blocks links where this issue
+is the blocker are skipped.  The blocker sits in the inwardIssue slot."
+  (let (entries)
+    ;; Jira's JSON arrays arrive as vectors, so convert before iterating.
+    (dolist (link (append (alist-get 'issuelinks (alist-get 'fields issue-data)) nil))
+      (let ((type-name (alist-get 'name (alist-get 'type link)))
+            (inward (alist-get 'inwardIssue link))
+            (outward (alist-get 'outwardIssue link))
+            (link-id (alist-get 'id link)))
+        (cond
+         ((and (equal type-name "Blocks") inward)
+          (push (list 'blocked-by (alist-get 'key inward) link-id) entries))
+         ((equal type-name "Relates")
+          (push (list 'related-to (alist-get 'key (or inward outward)) link-id) entries)))))
+    (nreverse entries)))
+
+(defun org-jira-sdk-link-key-string (issue-data kind)
+  "Return the comma-separated keys of KIND (`blocked-by' or `related-to') links."
+  (let ((keys (delq nil (mapcar (lambda (e) (when (eq (car e) kind) (cadr e)))
+                                (org-jira-sdk-link-entries issue-data)))))
+    (when keys (mapconcat #'identity keys ", "))))
+
 (cl-defmethod org-jira-sdk-from-data ((rec org-jira-sdk-issue))
   (cl-flet ((path (keys) (org-jira-sdk-path (oref rec data) keys)))
     (org-jira-sdk-issue
@@ -163,6 +190,8 @@ Traverse down the keys of KEY-CHAIN."
      :issue-id (path '(key))
      :issue-id-int (path '(id))
      :parent-key (path '(fields parent key))
+     :blocked-by (org-jira-sdk-link-key-string (oref rec data) 'blocked-by)
+     :related-to (org-jira-sdk-link-key-string (oref rec data) 'related-to)
      :priority (path '(fields priority name))
      :proj-key (path '(fields project key))
      :reporter (path '(fields reporter displayName)) ; reporter could be an object of its own slot values

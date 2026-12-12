@@ -440,6 +440,15 @@ request.el, so if at all possible, it should be avoided."
                         (format "/rest/api/2/project/%s/components" (first params))))
       ((getIssue) (jiralib--rest-call-it
                    (format "/rest/api/2/issue/%s" (first params))))
+
+      ((createIssueLink)
+       (jiralib--rest-call-it "/rest/api/2/issueLink"
+                              :type "POST"
+                              :data (json-encode (first params))))
+
+      ((deleteIssueLink)
+       (jiralib--rest-call-it (format "/rest/api/2/issueLink/%s" (first params))
+                              :type "DELETE"))
       ((getIssuesFromBoard)  (apply 'jiralib--agile-call-it
 				    (format "rest/agile/1.0/board/%d/issue" (first params))
 				    'issues
@@ -1012,6 +1021,19 @@ Return nil if the field is not found"
 
 ISSUE is a Hashtable object."
   (jiralib-call "createIssue" nil issue))
+
+(defun jiralib-create-issue-link (type-name inward-key outward-key)
+  "Link INWARD-KEY and OUTWARD-KEY with the link type TYPE-NAME.
+For a \"Blocks\" link, INWARD-KEY is the blocking issue and OUTWARD-KEY is
+the blocked one.  For \"Relates\", the two are interchangeable."
+  (jiralib-call "createIssueLink" nil
+                `((type (name . ,type-name))
+                  (inwardIssue (key . ,inward-key))
+                  (outwardIssue (key . ,outward-key)))))
+
+(defun jiralib-delete-issue-link (link-id)
+  "Delete the issue link with id LINK-ID."
+  (jiralib-call "deleteIssueLink" nil link-id))
 
 (defun jiralib-create-subtask (subtask)
   "Create SUBTASK for issue with PARENT-ISSUE-ID.

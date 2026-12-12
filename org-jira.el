@@ -1116,7 +1116,7 @@ ORG-JIRA-PROJ-KEY-OVERRIDE being set before and after running."
   "Render single ISSUE."
 ;;  (org-jira-log "Rendering issue from issue list")
 ;;  (org-jira-log (org-jira-sdk-dump Issue))
-  (with-slots (filename proj-key issue-id summary status priority headline id parent-key) Issue
+  (with-slots (filename proj-key issue-id summary status priority headline id parent-key blocked-by related-to) Issue
     (let (p)
       (with-current-buffer (org-jira--get-project-buffer Issue)
         (org-jira-freeze-ui
@@ -1155,6 +1155,9 @@ ORG-JIRA-PROJ-KEY-OVERRIDE being set before and after running."
 
             (when parent-key
               (org-jira-entry-put (point) "parent-issue-key" (format "[jira:%s]" parent-key)))
+
+            (org-jira--set-link-property "blocked_by" blocked-by)
+            (org-jira--set-link-property "related_to" related-to)
 
             (org-jira-entry-put (point) "ID" issue-id)
             (org-jira-entry-put (point) "CUSTOM_ID" issue-id)
@@ -2330,6 +2333,9 @@ otherwise it should return:
       (when org-jira-worklog-sync-p
         (org-jira-update-worklogs-from-org-clocks))
 
+      ;; Bring blocked-by / related-to links in line with the heading first
+      (org-jira-sync-issue-links issue-id)
+
       ;; Send the update to jira
       (let ((update-fields
              (list (cons
@@ -2413,6 +2419,56 @@ otherwise it should return:
         (unless (and continue (org-up-heading-safe))
           (setq continue nil)))
       filename)))
+
+(defun org-jira--set-link-property (name value)
+  "Set property NAME to VALUE on the current heading, or remove it when VALUE is empty."
+  (if (and value (not (string= value "")))
+      (org-jira-entry-put (point) name value)
+    (org-entry-delete (point) name)))
+
+(defun org-jira-parse-key-list (value)
+  "Split a comma-separated VALUE of issue keys into a list of upcased keys."
+  (when (stringp value)
+    (cl-remove-if (lambda (k) (string= k ""))
+                  (mapcar (lambda (k) (upcase (string-trim k)))
+                          (split-string value ",")))))
+
+(defun org-jira--link-property-keys (name)
+  "Return the keys in link property NAME of the current issue.
+Return the symbol `absent' when the property is not set at all, so that
+a missing property is never mistaken for an empty one."
+  (ensure-on-issue
+    (let ((value (org-entry-get (point) name nil)))
+      (if value (org-jira-parse-key-list value) 'absent))))
+
+(defun org-jira--sync-link-kind (entries kind desired issue-id type-name)
+  "Make the remote links of KIND match DESIRED keys for ISSUE-ID.
+ENTRIES are the remote links from `org-jira-sdk-link-entries'.  Does
+nothing when DESIRED is `absent'.  TYPE-NAME is the Jira link type."
+  (unless (eq desired 'absent)
+    (let ((remote-keys (cl-loop for e in entries
+                                when (eq (car e) kind) collect (cadr e))))
+      (dolist (e entries)
+        (when (and (eq (car e) kind)
+                   (not (member (cadr e) desired)))
+          (jiralib-delete-issue-link (caddr e))))
+      (dolist (key desired)
+        (unless (member key remote-keys)
+          (if (eq kind 'blocked-by)
+              (jiralib-create-issue-link type-name key issue-id)
+            (jiralib-create-issue-link type-name issue-id key)))))))
+
+(defun org-jira-sync-issue-links (issue-id)
+  "Make Jira's blocked-by and related-to links for ISSUE-ID match the heading.
+Each kind is synced only when its property (blocked_by or related_to) is
+present.  An empty property removes all remote links of that kind.  A
+property that is absent leaves those links alone."
+  (let ((blocked (org-jira--link-property-keys "blocked_by"))
+        (related (org-jira--link-property-keys "related_to")))
+    (unless (and (eq blocked 'absent) (eq related 'absent))
+      (let ((entries (org-jira-sdk-link-entries (jiralib-get-issue issue-id))))
+        (org-jira--sync-link-kind entries 'blocked-by blocked issue-id "Blocks")
+        (org-jira--sync-link-kind entries 'related-to related issue-id "Relates")))))
 
 (defun org-jira-parse-parent-key (value)
   "Return the bare issue key from a parent-issue-key property VALUE.
