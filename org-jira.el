@@ -2308,13 +2308,21 @@ otherwise it should return:
   "Given string S, remove any priority tags in the brackets."
   (->> s (replace-regexp-in-string "\\[#.*?\\]" "") org-trim))
 
+(defun org-jira--unindent-description (text)
+  "Undo the 2-space indent that `org-jira--render-issue' adds to each line of TEXT.
+Without this, every refresh/update round trip adds 2 more spaces to
+each line after the first, since the first line's indent is trimmed
+when reading the description back from org."
+  (org-trim (replace-regexp-in-string "^  " "" text)))
+
 (defun org-jira-update-issue-details (issue-id filename &rest rest)
   "Update the details of issue ISSUE-ID in FILENAME.  REST will contain optional input."
   (ensure-on-issue-id-with-filename issue-id filename
     ;; Set up a bunch of values from the org content
     (let* ((org-issue-components (org-jira-get-issue-val-from-org 'components))
            (org-issue-labels (org-jira-get-issue-val-from-org 'labels))
-           (org-issue-description (org-trim (org-jira-get-issue-val-from-org 'description)))
+           (org-issue-description (org-jira--unindent-description
+                                   (org-jira-get-issue-val-from-org 'description)))
            (org-issue-priority (org-jira-get-issue-val-from-org 'priority))
            (org-issue-type (org-jira-get-issue-val-from-org 'type))
            (org-issue-type-id (org-jira-get-issue-val-from-org 'type-id))

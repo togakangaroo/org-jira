@@ -208,6 +208,16 @@ CLOCK:")))
   (should (string= "" (org-jira-decode nil)))
   (should (string= "dog" (org-jira-decode "dog"))))
 
+(ert-deftest org-jira-t-description-round-trip-stable ()
+  "Rendering a description into org and reading it back must not grow indentation."
+  (let ((desc "first line\n  indented code\nthird line\n"))
+    (dotimes (_ 3)
+      (let* ((rendered (replace-regexp-in-string "^" "  " desc))
+             ;; Mirrors what `org-jira-get-issue-val-from-org' returns for description.
+             (from-org (org-trim rendered)))
+        (setq desc (org-jira--unindent-description from-org))))
+    (should (string= "first line\n  indented code\nthird line" desc))))
+
 (ert-deftest org-jira-t-get-org-priority-string ()
   (let ((org-jira-priority-to-org-priority-omit-default-priority nil)
         (org-default-priority ?B))
