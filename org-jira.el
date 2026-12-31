@@ -2435,11 +2435,14 @@ when reading the description back from org."
     (org-entry-delete (point) name)))
 
 (defun org-jira-parse-key-list (value)
-  "Split a comma-separated VALUE of issue keys into a list of upcased keys."
+  "Return the upcased issue keys in VALUE, in order.
+VALUE is a comma-separated list of either \"[jira:KEY]\" links or plain KEYs."
   (when (stringp value)
-    (cl-remove-if (lambda (k) (string= k ""))
-                  (mapcar (lambda (k) (upcase (string-trim k)))
-                          (split-string value ",")))))
+    (let ((pos 0) keys)
+      (while (string-match "\\([A-Za-z][A-Za-z0-9_]*-[0-9]+\\)" value pos)
+        (push (upcase (match-string 1 value)) keys)
+        (setq pos (match-end 0)))
+      (nreverse keys))))
 
 (defun org-jira--link-property-keys (name)
   "Return the keys in link property NAME of the current issue.

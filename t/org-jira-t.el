@@ -266,8 +266,8 @@ PROJ-7, and a link where we block PROJ-5 (which must be ignored).")
 (ert-deftest org-jira-t-sdk-link-entries ()
   (should (equal '((blocked-by "PROJ-9" "1") (related-to "PROJ-7" "2"))
                  (org-jira-sdk-link-entries org-jira-t--link-issue)))
-  (should (string= "PROJ-9" (org-jira-sdk-link-key-string org-jira-t--link-issue 'blocked-by)))
-  (should (string= "PROJ-7" (org-jira-sdk-link-key-string org-jira-t--link-issue 'related-to)))
+  (should (string= "[jira:PROJ-9]" (org-jira-sdk-link-key-string org-jira-t--link-issue 'blocked-by)))
+  (should (string= "[jira:PROJ-7]" (org-jira-sdk-link-key-string org-jira-t--link-issue 'related-to)))
   (should (null (org-jira-sdk-link-key-string '((fields . ((issuelinks . nil)))) 'blocked-by))))
 
 (ert-deftest org-jira-t-sdk-link-entries-vector-json ()
@@ -280,6 +280,7 @@ PROJ-7, and a link where we block PROJ-5 (which must be ignored).")
 
 (ert-deftest org-jira-t-parse-key-list ()
   (should (equal '("PROJ-1" "PROJ-22") (org-jira-parse-key-list "proj-1, PROJ-22 ,")))
+  (should (equal '("PROJ-1" "PROJ-22") (org-jira-parse-key-list "[jira:PROJ-1], [jira:proj-22]")))
   (should (null (org-jira-parse-key-list "")))
   (should (null (org-jira-parse-key-list nil))))
 

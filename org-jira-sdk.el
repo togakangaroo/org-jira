@@ -170,10 +170,11 @@ is the blocker are skipped.  The blocker sits in the inwardIssue slot."
     (nreverse entries)))
 
 (defun org-jira-sdk-link-key-string (issue-data kind)
-  "Return the comma-separated keys of KIND (`blocked-by' or `related-to') links."
+  "Return the comma-separated jira:KEY links of KIND (`blocked-by' or `related-to')."
   (let ((keys (delq nil (mapcar (lambda (e) (when (eq (car e) kind) (cadr e)))
                                 (org-jira-sdk-link-entries issue-data)))))
-    (when keys (mapconcat #'identity keys ", "))))
+    (when keys
+      (mapconcat (lambda (key) (format "[jira:%s]" key)) keys ", "))))
 
 (cl-defmethod org-jira-sdk-from-data ((rec org-jira-sdk-issue))
   (cl-flet ((path (keys) (org-jira-sdk-path (oref rec data) keys)))
