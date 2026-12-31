@@ -1572,6 +1572,14 @@ skipped (counted separately; listed in dry-run buffer)."
                               :filename (org-jira-filename))))
     (-> Issue org-jira-update-comments-for-issue)))
 
+;;;###autoload
+(defun org-jira-sync-current-issue-comments ()
+  "Get and update all comments for the issue at point.
+Errors if point is not on an issue heading."
+  (interactive)
+  (ensure-on-issue
+    (org-jira-update-comments-for-current-issue)))
+
 (defun org-jira-delete-subtree ()
   "Derived from org-cut-subtree.
 
